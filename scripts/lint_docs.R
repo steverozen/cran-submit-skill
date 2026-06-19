@@ -57,6 +57,14 @@ if ("Description" %in% colnames(desc)) {
   m <- gregexpr("'[A-Z]{2,}'", desc_text, perl = TRUE)
   matched <- regmatches(desc_text, m)[[1L]]
   if (length(matched) > 0L) {
+    bare <- gsub("'", "", matched, fixed = TRUE)
+    known_pkgs <- tryCatch(
+      rownames(installed.packages()),
+      error = function(e) character(0)
+    )
+    matched <- matched[!bare %in% known_pkgs]
+  }
+  if (length(matched) > 0L) {
     issues <- c(issues, sprintf(
       "DESCRIPTION Description: single-quoted acronym(s) found — CRAN wants single quotes only around package/software names, not acronyms: %s",
       paste(matched, collapse = ", ")
