@@ -140,8 +140,11 @@ The `rdevel` field reports the R-devel pass:
   invalid file URIs in README) will then only be caught at §4's CI scan.
 
 The `goodpractice` field reports `goodpractice::gp()`, which makes checks
-R CMD check does not: live debugging calls, `print()` / `cat()` in package
-code, over-long lines and functions, and missing test coverage.
+R CMD check does not: test coverage, cyclomatic complexity, dependency
+hygiene, and the lintr and rcmdcheck families. It does **not** check for
+`browser()` or other debugging calls — verified against its 63 checks and by
+running it on a package containing a live `browser()`, which it did not
+mention. That gap is why `lint_docs.R` check 4 exists.
 
 - `"0"` — nothing flagged.
 - `"N"` — N checks flagged; the driver printed the report to stderr. These
@@ -149,8 +152,8 @@ code, over-long lines and functions, and missing test coverage.
   fatal**. Show them to the user and let them decide. Test coverage and line
   length in particular are often deliberate.
 - `"missing"` — not installed. Mention `install.packages("goodpractice")`
-  and proceed; `lint_docs.R` still hard-fails on debugging calls, which is
-  the one goodpractice check that has caused a real bug here.
+  and proceed. Nothing is lost for debugging calls, which `lint_docs.R`
+  catches on its own.
 - `"failed"` — `gp()` errored. Not a blocker; proceed.
 
 **Why this is here.** `R CMD check --as-cran` never mentions `browser()`,
@@ -161,8 +164,8 @@ it. mSigSpectra 0.1.3 shipped a live `browser()` to CRAN this way. Worse,
 and execution continues — so a guard written as `browser()` falls through and
 returns whatever the function reaches next, which in that case silently
 classified an insertion as a deletion. `lint_docs.R` check 4 now hard-fails
-on `browser()`, `debug()`, `debugonce()`, `recover()` and `trace()`, which is
-the reliable guard; goodpractice is the broader, advisory net.
+on `browser()`, `debug()`, `debugonce()`, `recover()` and `trace()`. It is
+the only check in this skill, or in goodpractice, that looks for them.
 
 If `spell_hits > 0` or `url_hits > 0`, show the reported hits to the
 user. These are not auto-fatal but usually block CRAN acceptance —

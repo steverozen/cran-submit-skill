@@ -215,9 +215,10 @@ else
 fi
 
 # --- 5b. goodpractice -------------------------------------------------------
-# Opinionated checks that R CMD check does not make: live debugging calls,
-# print()/cat() in package code, overly long lines and functions, missing
-# test coverage. Advisory, never fatal: these are style opinions, not CRAN
+# Opinionated checks that R CMD check does not make: test coverage,
+# cyclomatic complexity, dependency hygiene, and the lintr and rcmdcheck
+# families. It does NOT look for browser() or other debugging calls; that is
+# lint_docs.R check 4. Advisory, never fatal: these are style opinions, not CRAN
 # policy, and gp() re-runs R CMD check so it is slow. Skipped with a notice
 # when the package is not installed.
 log "goodpractice::gp()"
