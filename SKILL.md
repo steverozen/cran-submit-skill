@@ -3,7 +3,7 @@ name: cran-submit
 description: >
   Prepare an R package for CRAN submission. Runs local CRAN-style
   checks (devtools::check with incoming feasibility), spell_check,
-  url_check, reverse-dep check, builds the source tarball and the
+  url_check, goodpractice, reverse-dep check, builds the source tarball and the
   reference manual PDF, commits and pushes to trigger the project's
   R-CMD-check GitHub Actions workflow, waits for the matrix to pass,
   fills in cran-comments.md with the real CI outcome, and offers
@@ -93,8 +93,9 @@ submission commit in §3.
 
 The script runs **lint_docs.R** first (static CRAN policy checks that
 `devtools::check()` does not catch: `\dontrun{}` in examples, single-quoted
-acronyms in the Description field, and malformed reference links — hard fails
-on any hit), then document, spell_check, url_check,
+acronyms in the Description field, malformed reference links, and live
+debugging calls such as `browser()` — hard fails on any hit), then document,
+spell_check, url_check, goodpractice,
 `devtools::check(cran = TRUE, incoming = TRUE, remote = TRUE,
 error_on = "note")`, reverse-dep detection (with opt-in `revdep_check`
 if any downstream packages exist), builds the source tarball, and builds
@@ -109,7 +110,7 @@ Parse the **final line** of stdout — it is a JSON object with fields:
  "errors":0,"warnings":0,
  "notes_stable":1,"notes_devel":1,
  "revdeps":0,"spell_hits":0,"url_hits":0,
- "rdevel":"ran"}
+ "rdevel":"ran","goodpractice":"0"}
 ```
 
 If errors or warnings > 0, the script already exited non-zero; surface
@@ -137,6 +138,31 @@ The `rdevel` field reports the R-devel pass:
   driver prints the exact `apt install` + `ln -sf` lines on stderr) and
   ask whether to proceed anyway. CRAN-blocking R-devel-only NOTEs (e.g.
   invalid file URIs in README) will then only be caught at §4's CI scan.
+
+The `goodpractice` field reports `goodpractice::gp()`, which makes checks
+R CMD check does not: live debugging calls, `print()` / `cat()` in package
+code, over-long lines and functions, and missing test coverage.
+
+- `"0"` — nothing flagged.
+- `"N"` — N checks flagged; the driver printed the report to stderr. These
+  are style opinions, not CRAN policy, so they are **advisory and never
+  fatal**. Show them to the user and let them decide. Test coverage and line
+  length in particular are often deliberate.
+- `"missing"` — not installed. Mention `install.packages("goodpractice")`
+  and proceed; `lint_docs.R` still hard-fails on debugging calls, which is
+  the one goodpractice check that has caused a real bug here.
+- `"failed"` — `gp()` errored. Not a blocker; proceed.
+
+**Why this is here.** `R CMD check --as-cran` never mentions `browser()`,
+verified by running it on a minimal package containing one: codetools treats
+it as an ordinary function call, so nothing in the standard checks looks for
+it. mSigSpectra 0.1.3 shipped a live `browser()` to CRAN this way. Worse,
+`browser()` does not stop a non-interactive run — it prints `Called from:`
+and execution continues — so a guard written as `browser()` falls through and
+returns whatever the function reaches next, which in that case silently
+classified an insertion as a deletion. `lint_docs.R` check 4 now hard-fails
+on `browser()`, `debug()`, `debugonce()`, `recover()` and `trace()`, which is
+the reliable guard; goodpractice is the broader, advisory net.
 
 If `spell_hits > 0` or `url_hits > 0`, show the reported hits to the
 user. These are not auto-fatal but usually block CRAN acceptance —
@@ -359,6 +385,8 @@ bash .../check_and_build.sh /path/to/pkg 2>/dev/null | tail -1
   `Rscript-devel` from outside the pixi shell.
 - `devtools`, `urlchecker`, `desc` are installed (`urlchecker` is
   optional — the script skips the URL check if it's missing).
+- `goodpractice` is optional. When absent the driver reports
+  `"goodpractice":"missing"` and continues.
 - `revdepcheck` is installed **if** the package has reverse
   dependencies on CRAN.
 - `gh` is authenticated and the current working directory is inside a

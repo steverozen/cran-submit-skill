@@ -34,7 +34,7 @@
 #   {"pkg":"...","version":"...","tarball":"...","manual":"...",
 #    "errors":0,"warnings":0,
 #    "notes_stable":N,"notes_devel":N,
-#    "revdeps":N,"spell_hits":N,"url_hits":N,
+#    "revdeps":N,"spell_hits":N,"url_hits":N,"goodpractice":"N|0|missing|failed",
 #    "rdevel":"ran"|"missing"|"failed"}
 #
 # All other output (R logs, progress, spell-check table, url-check table)
@@ -214,6 +214,38 @@ else
   log "No reverse dependencies on CRAN; skipping revdep_check"
 fi
 
+# --- 5b. goodpractice -------------------------------------------------------
+# Opinionated checks that R CMD check does not make: live debugging calls,
+# print()/cat() in package code, overly long lines and functions, missing
+# test coverage. Advisory, never fatal: these are style opinions, not CRAN
+# policy, and gp() re-runs R CMD check so it is slow. Skipped with a notice
+# when the package is not installed.
+log "goodpractice::gp()"
+Rscript --no-init-file -e "
+  if (!requireNamespace('goodpractice', quietly = TRUE)) {
+    writeLines('missing', '$RESULTS_DIR/goodpractice')
+    message('goodpractice is not installed; skipping.')
+    message('Install with: install.packages(\"goodpractice\")')
+  } else {
+    res <- try(goodpractice::gp('.'), silent = TRUE)
+    if (inherits(res, 'try-error')) {
+      writeLines('failed', '$RESULTS_DIR/goodpractice')
+      message('goodpractice::gp() errored; continuing.')
+    } else {
+      failed <- goodpractice::failed_checks(res)
+      writeLines(
+        if (length(failed) == 0L) '0' else as.character(length(failed)),
+        '$RESULTS_DIR/goodpractice'
+      )
+      if (length(failed) > 0L) {
+        message('goodpractice flagged ', length(failed), ' check(s):')
+        print(res)
+      }
+    }
+  }
+" 1>&2 || echo 'failed' > "$RESULTS_DIR/goodpractice"
+GOODPRACTICE=$(cat "$RESULTS_DIR/goodpractice" 2>/dev/null || echo missing)
+
 # --- 6. build source tarball ----------------------------------------------
 log "devtools::build(path = '..')"
 Rscript --no-init-file -e "
@@ -228,5 +260,5 @@ MANUAL="$PARENT_DIR/${PKG}_${VER}.pdf"
 R CMD Rd2pdf --no-preview --force -o "$MANUAL" . 1>&2
 
 # --- 8. emit JSON ---------------------------------------------------------
-printf '{"pkg":"%s","version":"%s","tarball":"%s","manual":"%s","errors":0,"warnings":0,"notes_stable":%s,"notes_devel":%s,"revdeps":%s,"spell_hits":%s,"url_hits":%s,"rdevel":"%s"}\n' \
-  "$PKG" "$VER" "$TARBALL" "$MANUAL" "$NOTES_STABLE" "$NOTES_DEVEL" "$REVDEPS" "$SPELL_HITS" "$URL_HITS" "$RDEVEL"
+printf '{"pkg":"%s","version":"%s","tarball":"%s","manual":"%s","errors":0,"warnings":0,"notes_stable":%s,"notes_devel":%s,"revdeps":%s,"spell_hits":%s,"url_hits":%s,"rdevel":"%s","goodpractice":"%s"}\n' \
+  "$PKG" "$VER" "$TARBALL" "$MANUAL" "$NOTES_STABLE" "$NOTES_DEVEL" "$REVDEPS" "$SPELL_HITS" "$URL_HITS" "$RDEVEL" "$GOODPRACTICE"
