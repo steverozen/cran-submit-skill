@@ -122,13 +122,23 @@ Rscript --no-init-file -e "
 SPELL_HITS=$(cat "$RESULTS_DIR/spell_hits")
 
 # --- 3. url_check ----------------------------------------------------------
+# Non-fatal: the hit count goes into the JSON status line. urlchecker 2.x added
+# a `fail` argument that defaults to TRUE and makes url_check() raise an error
+# when it finds a bad URL, which under `set -e` ended this script before
+# R CMD check ran. Pass fail = FALSE when the argument exists. Older versions
+# lack it and never raise. Use single quotes in the R code below, because it
+# sits inside a double-quoted bash string.
 log "urlchecker::url_check()"
 Rscript --no-init-file -e "
   if (!requireNamespace('urlchecker', quietly = TRUE)) {
     message('urlchecker not installed; skipping')
     writeLines('0', '$RESULTS_DIR/url_hits')
   } else {
-    res <- urlchecker::url_check()
+    res <- if ('fail' %in% names(formals(urlchecker::url_check))) {
+      urlchecker::url_check(fail = FALSE)
+    } else {
+      urlchecker::url_check()
+    }
     if (nrow(res) > 0) print(res)
     writeLines(as.character(nrow(res)), '$RESULTS_DIR/url_hits')
   }
